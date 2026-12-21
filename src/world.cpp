@@ -118,10 +118,9 @@ void PhysicsWorld::step(double dt, int velocity_iters) {
 
 RayHit2D PhysicsWorld::raycast(Vec2 origin, Vec2 dir, double max_dist) const {
     RayHit2D best;
-    best.t = max_dist + 1.0;
     for (size_t i = 0U; i < bodies.size(); i++) {
         RayHit2D h = raycast_body(bodies[i], origin, dir, max_dist);
-        if (h.hit && h.t < best.t) {
+        if (h.hit && (!best.hit || h.t < best.t)) {
             best = h;
             best.body_idx = i;
         }

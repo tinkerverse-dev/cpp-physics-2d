@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -103,6 +104,12 @@ void test_circle_obb_collision_and_symmetry() {
     CHECK(std::isfinite(inside_c.normal.x) && std::isfinite(inside_c.normal.y));
     CHECK(inside_c.penetration > 0.5);
     CHECK(std::fabs(inside_c.point.y - 1.0) < 1e-6);
+
+    // Negative half extents passed to make_obb are sanitized without std::clamp UB.
+    auto neg_box = phys::RigidBody::make_obb({0.0, 0.0}, {-1.0, -1.0}, 0.0, 2.0);
+    phys::Contact neg_c;
+    CHECK(phys::detect_collision(inner, neg_box, neg_c));
+    CHECK(neg_c.penetration > 0.5);
 }
 
 void test_obb_obb_sat_and_wide_static_floor_contact() {
@@ -124,6 +131,17 @@ void test_obb_obb_sat_and_wide_static_floor_contact() {
     world.add_body(striker);
     world.step(1.0 / 60.0, 8);
     CHECK(std::fabs(world.bodies[0].omega) > 1e-3 || std::fabs(world.bodies[1].omega) > 1e-3);
+
+    // 3-box vertical stack settles in order above static floor without tunneling or NaN.
+    phys::PhysicsWorld stack_w;
+    stack_w.add_body(phys::RigidBody::make_static_obb({0.0, -1.0}, {20.0, 1.0}, 0.0, 0.0));
+    size_t b1 = stack_w.add_body(phys::RigidBody::make_obb({0.0, 0.5}, {1.0, 0.5}, 0.0, 1.0, 0.0));
+    size_t b2 = stack_w.add_body(phys::RigidBody::make_obb({0.0, 1.5}, {1.0, 0.5}, 0.0, 1.0, 0.0));
+    size_t b3 = stack_w.add_body(phys::RigidBody::make_obb({0.0, 2.5}, {1.0, 0.5}, 0.0, 1.0, 0.0));
+    for (int i = 0; i < 120; i++) stack_w.step(1.0 / 60.0, 10);
+    CHECK(std::isfinite(stack_w.bodies[b3].pos.y));
+    CHECK(stack_w.bodies[b1].pos.y > 0.3 && stack_w.bodies[b2].pos.y > stack_w.bodies[b1].pos.y + 0.8);
+    CHECK(stack_w.bodies[b3].pos.y > stack_w.bodies[b2].pos.y + 0.8);
 }
 
 void test_static_static_zero_inv_mass_guard() {
@@ -240,6 +258,16 @@ void test_raycast_2d_edge_cases() {
     auto h_in = phys::raycast_body(world.bodies[b_idx], {10.0, 5.0}, {1.0, 0.0}, 10.0);
     CHECK(h_in.hit && std::fabs(h_in.t) < 1e-9);
     CHECK(std::fabs(h_in.normal.x - (-1.0)) < 1e-6);
+
+    // Ray starting right on an OBB face with diagonal direction returns exact face normal (-1, 0).
+    auto aa_box = phys::RigidBody::make_obb({0.0, 0.0}, {1.0, 1.0}, 0.0, 1.0);
+    auto h_face = phys::raycast_body(aa_box, {-1.0, 0.0}, {1.0, 1.0}, 10.0);
+    CHECK(h_face.hit && std::fabs(h_face.t) < 1e-9);
+    CHECK(std::fabs(h_face.normal.x - (-1.0)) < 1e-6 && std::fabs(h_face.normal.y) < 1e-6);
+
+    // Infinite max_dist raycast works without best.t overflow/tie issues.
+    auto h_inf = world.raycast({0.0, 0.0}, {1.0, 0.0}, std::numeric_limits<double>::infinity());
+    CHECK(h_inf.hit && h_inf.body_idx == c_idx && std::fabs(h_inf.t - 3.0) < 1e-6);
 
     // Max distance cutoff, miss, zero-dir, negative max_dist.
     CHECK(!world.raycast({0.0, 0.0}, {1.0, 0.0}, 2.5).hit);

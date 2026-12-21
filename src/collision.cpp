@@ -9,10 +9,11 @@ RigidBody RigidBody::make_circle(Vec2 p, double r, double m, double rest) {
     RigidBody b;
     b.kind = ShapeKind::Circle;
     b.pos = p;
-    b.radius = r;
-    b.mass = m;
+    double safe_r = std::max(0.0, r);
+    b.radius = safe_r;
+    b.mass = (m > 0.0) ? m : 0.0;
     b.inv_mass = (m > 0.0) ? (1.0 / m) : 0.0;
-    double inertia = 0.5 * m * r * r;
+    double inertia = 0.5 * b.mass * safe_r * safe_r;
     b.inv_inertia = (inertia > 1e-12) ? (1.0 / inertia) : 0.0;
     b.restitution = rest;
     return b;
@@ -22,13 +23,14 @@ RigidBody RigidBody::make_obb(Vec2 p, Vec2 half_ext, double theta, double m, dou
     RigidBody b;
     b.kind = ShapeKind::Obb;
     b.pos = p;
-    b.half_extents = half_ext;
+    Vec2 safe_ext{std::fabs(half_ext.x), std::fabs(half_ext.y)};
+    b.half_extents = safe_ext;
     b.angle = theta;
-    b.mass = m;
+    b.mass = (m > 0.0) ? m : 0.0;
     b.inv_mass = (m > 0.0) ? (1.0 / m) : 0.0;
-    double w = 2.0 * half_ext.x;
-    double h = 2.0 * half_ext.y;
-    double inertia = (1.0 / 12.0) * m * (w * w + h * h);
+    double w = 2.0 * safe_ext.x;
+    double h = 2.0 * safe_ext.y;
+    double inertia = (1.0 / 12.0) * b.mass * (w * w + h * h);
     b.inv_inertia = (inertia > 1e-12) ? (1.0 / inertia) : 0.0;
     b.restitution = rest;
     return b;
@@ -303,7 +305,7 @@ RayHit2D raycast_body(const RigidBody& b, Vec2 origin, Vec2 dir, double max_dist
     Vec2 lo{rel.x * c - rel.y * s, rel.x * s + rel.y * c};
     Vec2 ld{d.x * c - d.y * s, d.x * s + d.y * c};
 
-    double tmin = 0.0;
+    double tmin = -std::numeric_limits<double>::infinity();
     double tmax = max_dist;
     Vec2 lnorm{0.0, 0.0};
 
@@ -330,7 +332,13 @@ RayHit2D raycast_body(const RigidBody& b, Vec2 origin, Vec2 dir, double max_dist
         return {};
     }
 
-    if (lnorm.length_squared() <= 1e-12) {
+    if (tmax < 0.0 || tmin > max_dist) {
+        return {};
+    }
+    if (tmin < 0.0) {
+        tmin = 0.0;
+        lnorm = -ld;
+    } else if (lnorm.length_squared() <= 1e-12) {
         lnorm = -ld;
     }
 
