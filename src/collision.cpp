@@ -173,11 +173,12 @@ bool detect_circle_obb(const RigidBody& circ, const RigidBody& box, bool flip, C
     };
     Vec2 diff = local - clamped;
     double d2 = diff.length_squared();
-    if (d2 > circ.radius * circ.radius) {
+    if (d2 >= circ.radius * circ.radius) {
         return false;
     }
 
     Vec2 local_norm;
+    Vec2 local_contact = clamped;
     double pen = 0.0;
     if (d2 > 1e-12) {
         double d = std::sqrt(d2);
@@ -187,10 +188,14 @@ bool detect_circle_obb(const RigidBody& circ, const RigidBody& box, bool flip, C
         double dx = box.half_extents.x - std::fabs(local.x);
         double dy = box.half_extents.y - std::fabs(local.y);
         if (dx < dy) {
-            local_norm = {(local.x >= 0.0) ? 1.0 : -1.0, 0.0};
+            double sign = (local.x >= 0.0) ? 1.0 : -1.0;
+            local_norm = {sign, 0.0};
+            local_contact = {sign * box.half_extents.x, local.y};
             pen = dx + circ.radius;
         } else {
-            local_norm = {0.0, (local.y >= 0.0) ? 1.0 : -1.0};
+            double sign = (local.y >= 0.0) ? 1.0 : -1.0;
+            local_norm = {0.0, sign};
+            local_contact = {local.x, sign * box.half_extents.y};
             pen = dy + circ.radius;
         }
     }
@@ -198,7 +203,8 @@ bool detect_circle_obb(const RigidBody& circ, const RigidBody& box, bool flip, C
     double cw = std::cos(box.angle);
     double sw = std::sin(box.angle);
     Vec2 world_norm{local_norm.x * cw - local_norm.y * sw, local_norm.x * sw + local_norm.y * cw};
-    Vec2 world_contact = box.pos + Vec2{clamped.x * cw - clamped.y * sw, clamped.x * sw + clamped.y * cw};
+    Vec2 world_contact = box.pos + Vec2{local_contact.x * cw - local_contact.y * sw,
+                                        local_contact.x * sw + local_contact.y * cw};
 
     out.normal = flip ? world_norm : -world_norm;
     out.penetration = pen;
@@ -264,8 +270,14 @@ std::vector<std::pair<size_t, size_t>> broadphase_sweep_and_prune(const std::vec
 }
 
 RayHit2D raycast_body(const RigidBody& b, Vec2 origin, Vec2 dir, double max_dist) {
+    if (dir.length_squared() <= 1e-24 || max_dist < 0.0) {
+        return {};
+    }
     Vec2 d = dir.normalized();
     if (b.kind == ShapeKind::Circle) {
+        if (b.radius <= 0.0) {
+            return {};
+        }
         Vec2 oc = origin - b.pos;
         double hb = oc.dot(d);
         double c = oc.length_squared() - b.radius * b.radius;
@@ -273,9 +285,10 @@ RayHit2D raycast_body(const RigidBody& b, Vec2 origin, Vec2 dir, double max_dist
         if (disc < 0.0) {
             return {};
         }
-        double t = -hb - std::sqrt(disc);
+        double sq = std::sqrt(disc);
+        double t = -hb - sq;
         if (t < 0.0) {
-            t = -hb + std::sqrt(disc);
+            t = -hb + sq;
         }
         if (t < 0.0 || t > max_dist) {
             return {};
@@ -315,6 +328,10 @@ RayHit2D raycast_body(const RigidBody& b, Vec2 origin, Vec2 dir, double max_dist
     if (!slab(lo.x, ld.x, b.half_extents.x, {1.0, 0.0}) ||
         !slab(lo.y, ld.y, b.half_extents.y, {0.0, 1.0})) {
         return {};
+    }
+
+    if (lnorm.length_squared() <= 1e-12) {
+        lnorm = -ld;
     }
 
     double cw = std::cos(b.angle);

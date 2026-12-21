@@ -10,9 +10,18 @@ size_t PhysicsWorld::add_body(const RigidBody& b) {
 }
 
 void PhysicsWorld::step(double dt, int velocity_iters) {
+    if (dt <= 0.0) {
+        return;
+    }
+    velocity_iters = std::max(1, velocity_iters);
+
     for (auto& b : bodies) {
         if (b.inv_mass > 0.0) {
             b.vel = b.vel + gravity * dt;
+            double lin_mul = std::clamp(1.0 - b.linear_damping * dt, 0.0, 1.0);
+            double ang_mul = std::clamp(1.0 - b.angular_damping * dt, 0.0, 1.0);
+            b.vel = b.vel * lin_mul;
+            b.omega *= ang_mul;
         }
     }
 
@@ -72,14 +81,16 @@ void PhysicsWorld::step(double dt, int velocity_iters) {
                 double ra_ct = ra.cross(tangent);
                 double rb_ct = rb.cross(tangent);
                 double t_denom = a.inv_mass + b.inv_mass + (ra_ct * ra_ct) * a.inv_inertia + (rb_ct * rb_ct) * b.inv_inertia;
-                double jt = -rv.dot(tangent) / t_denom;
-                double mu_s = 0.5 * (a.static_friction + b.static_friction);
-                double mu_d = 0.5 * (a.dynamic_friction + b.dynamic_friction);
-                Vec2 fric = (std::fabs(jt) < j * mu_s) ? (jt * tangent) : (-j * mu_d * tangent);
-                a.vel = a.vel - a.inv_mass * fric;
-                a.omega -= a.inv_inertia * ra.cross(fric);
-                b.vel = b.vel + b.inv_mass * fric;
-                b.omega += b.inv_inertia * rb.cross(fric);
+                if (t_denom > 1e-12) {
+                    double jt = -rv.dot(tangent) / t_denom;
+                    double mu_s = 0.5 * (a.static_friction + b.static_friction);
+                    double mu_d = 0.5 * (a.dynamic_friction + b.dynamic_friction);
+                    Vec2 fric = (std::fabs(jt) < j * mu_s) ? (jt * tangent) : (-j * mu_d * tangent);
+                    a.vel = a.vel - a.inv_mass * fric;
+                    a.omega -= a.inv_inertia * ra.cross(fric);
+                    b.vel = b.vel + b.inv_mass * fric;
+                    b.omega += b.inv_inertia * rb.cross(fric);
+                }
             }
         }
     }

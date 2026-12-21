@@ -58,6 +58,8 @@ struct RigidBody {
     double restitution{0.5};
     double static_friction{0.5};
     double dynamic_friction{0.35};
+    double linear_damping{0.0};
+    double angular_damping{0.0};
 
     static RigidBody make_circle(Vec2 p, double r, double m, double rest = 0.5);
     static RigidBody make_obb(Vec2 p, Vec2 half_ext, double theta, double m, double rest = 0.3);
