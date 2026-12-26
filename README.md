@@ -1,5 +1,8 @@
 # cpp-physics-2d
 
+[![CI](https://github.com/tinkerverse-dev/cpp-physics-2d/actions/workflows/ci.yml/badge.svg)](https://github.com/tinkerverse-dev/cpp-physics-2d/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A deterministic 2D rigid-body physics engine written in C++20 using only the C++ standard library. It simulates circles and rotated oriented bounding boxes (`OBB`) using Separating Axis Theorem (`SAT`) narrow-phase contact generation, sequential linear and angular impulse resolution with Coulomb friction, linear/angular damping, X-axis sweep-and-prune broadphase, and 2D raycasting.
 
 ## Architecture
